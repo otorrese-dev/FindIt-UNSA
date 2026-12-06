@@ -1,13 +1,15 @@
 package finditunsa.modelos;
 
-import java.time.LocalDate;
 import java.io.Serializable;
+import java.time.LocalDate;
 
 //RESPONSABLE: INTEGRANTE 2
-//MODULO: Registro y gestión de objetos
-//DESCRIPCION: Representa las características físicas de un objeto.
+//MODULO: Gestión de Objetos y Reportes
+//DESCRIPCION: Representa las características físicas y multimedia de un objeto perdido o encontrado. Incluye atributos para catálogos dinámicos, opciones personalizadas ("Otro") y la referencia de la fotografía en la nube.
 
 public class Objeto implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String nombre;
     private String descripcion;
     private CategoriaObjeto categoria;
@@ -16,14 +18,18 @@ public class Objeto implements Serializable {
     private String ubicacion;
     private LocalDate fechaEvento;
     private String caracteristicas;
-    private String rutaFotografia;
 
-    public Objeto() {
-    }
+    //Campos personalizados (Lógica "Otro")
+    private String colorCustom;
+    private String marcaCustom;
+    private String lugarCustom;
 
-    public Objeto(String nombre, String descripcion, CategoriaObjeto categoria,
-                  String color, String marca, String ubicacion,
-                  LocalDate fechaEvento, String caracteristicas) {
+    //URL de la imagen almacenada en Supabase Storage
+    private String fotoUrl;
+
+    public Objeto() {}
+
+    public Objeto(String nombre, String descripcion, CategoriaObjeto categoria, String color, String marca, String ubicacion, LocalDate fechaEvento, String caracteristicas) {
         this.nombre = nombre;
         this.descripcion = descripcion;
         this.categoria = categoria;
@@ -34,77 +40,41 @@ public class Objeto implements Serializable {
         this.caracteristicas = caracteristicas;
     }
 
-    public String getNombre() {
-        return nombre;
-    }
+    public String getNombre() { return nombre; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
 
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
-    }
+    public String getDescripcion() { return descripcion; }
+    public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
 
-    public String getDescripcion() {
-        return descripcion;
-    }
+    public CategoriaObjeto getCategoria() { return categoria; }
+    public void setCategoria(CategoriaObjeto categoria) { this.categoria = categoria; }
 
-    public void setDescripcion(String descripcion) {
-        this.descripcion = descripcion;
-    }
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
 
-    public CategoriaObjeto getCategoria() {
-        return categoria;
-    }
+    public String getMarca() { return marca; }
+    public void setMarca(String marca) { this.marca = marca; }
 
-    public void setCategoria(CategoriaObjeto categoria) {
-        this.categoria = categoria;
-    }
+    public String getUbicacion() { return ubicacion; }
+    public void setUbicacion(String ubicacion) { this.ubicacion = ubicacion; }
 
-    public String getColor() {
-        return color;
-    }
+    public LocalDate getFechaEvento() { return fechaEvento; }
+    public void setFechaEvento(LocalDate fechaEvento) { this.fechaEvento = fechaEvento; }
 
-    public void setColor(String color) {
-        this.color = color;
-    }
+    public String getCaracteristicas() { return caracteristicas; }
+    public void setCaracteristicas(String caracteristicas) { this.caracteristicas = caracteristicas; }
 
-    public String getMarca() {
-        return marca;
-    }
+    public String getColorCustom() { return colorCustom; }
+    public void setColorCustom(String colorCustom) { this.colorCustom = colorCustom; }
 
-    public void setMarca(String marca) {
-        this.marca = marca;
-    }
+    public String getMarcaCustom() { return marcaCustom; }
+    public void setMarcaCustom(String marcaCustom) { this.marcaCustom = marcaCustom; }
 
-    public String getUbicacion() {
-        return ubicacion;
-    }
+    public String getLugarCustom() { return lugarCustom; }
+    public void setLugarCustom(String lugarCustom) { this.lugarCustom = lugarCustom; }
 
-    public void setUbicacion(String ubicacion) {
-        this.ubicacion = ubicacion;
-    }
-
-    public LocalDate getFechaEvento() {
-        return fechaEvento;
-    }
-
-    public void setFechaEvento(LocalDate fechaEvento) {
-        this.fechaEvento = fechaEvento;
-    }
-
-    public String getCaracteristicas() {
-        return caracteristicas;
-    }
-
-    public void setCaracteristicas(String caracteristicas) {
-        this.caracteristicas = caracteristicas;
-    }
-
-    public String getRutaFotografia() {
-        return rutaFotografia;
-    }
-
-    public void setRutaFotografia(String rutaFotografia) {
-        this.rutaFotografia = rutaFotografia;
-    }
+    public String getFotoUrl() { return fotoUrl; }
+    public void setFotoUrl(String fotoUrl) { this.fotoUrl = fotoUrl; }
 
     @Override
     public String toString() {
