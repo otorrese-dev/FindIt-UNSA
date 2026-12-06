@@ -6,9 +6,9 @@ import finditunsa.repositorios.ReporteRepository;
 import java.util.List;
 import java.util.Optional;
 
- //RESPONSABLE: INTEGRANTE 2
- //MODULO: Integración de ReporteService con BD y Sprint 3
- //DESCRIPCION: Capa de servicio que conecta la interfaz gráfica con el repositorio de la base de datos, manteniendo el registro local en texto.
+//RESPONSABLE: INTEGRANTE 2
+//MODULO: Migración de Objetos y Reportes
+//DESCRIPCION: Repositorio encargado de las operaciones CRUD en Supabase para las tablas objetos y reportes utilizando JDBC.
 
 public class ReporteService {
     private final ReporteRepository reporteRepository;
@@ -18,18 +18,20 @@ public class ReporteService {
     }
 
     public ReportePerdido registrarReportePerdido(Usuario usuario, Objeto objeto) {
+        // 1. Guarda en la Base de Datos (Sprint 4)
         ReportePerdido r = (ReportePerdido) reporteRepository.guardar(usuario, objeto, "PERDIDO");
         
-        // CONSERVACIÓN DEL SPRINT 3: Escribe en el archivo historial.txt local
+        // 2. Mantiene el registro en el historial de Texto (Sprint 3)
         GestorArchivosTexto.registrarActividad("BD: Registro PERDIDO: " + objeto.getNombre());
         
         return r;
     }
 
     public ReporteEncontrado registrarReporteEncontrado(Usuario usuario, Objeto objeto) {
+        // 1. Guarda en la Base de Datos (Sprint 4)
         ReporteEncontrado r = (ReporteEncontrado) reporteRepository.guardar(usuario, objeto, "ENCONTRADO");
         
-        // CONSERVACIÓN DEL SPRINT 3: Escribe en el archivo historial.txt local
+        // 2. Mantiene el registro en el historial de Texto (Sprint 3)
         GestorArchivosTexto.registrarActividad("BD: Registro ENCONTRADO: " + objeto.getNombre());
         
         return r;
@@ -41,12 +43,14 @@ public class ReporteService {
     
     public List<ReportePerdido> listarPerdidos() {
         return reporteRepository.listarTodos().stream()
-                .filter(r -> r instanceof ReportePerdido).map(r -> (ReportePerdido) r).toList();
+                .filter(r -> r instanceof ReportePerdido)
+                .map(r -> (ReportePerdido) r).toList();
     }
     
     public List<ReporteEncontrado> listarEncontrados() {
         return reporteRepository.listarTodos().stream()
-                .filter(r -> r instanceof ReporteEncontrado).map(r -> (ReporteEncontrado) r).toList();
+                .filter(r -> r instanceof ReporteEncontrado)
+                .map(r -> (ReporteEncontrado) r).toList();
     }
 
     public Optional<Reporte> buscarPorId(int id) { 
@@ -54,9 +58,10 @@ public class ReporteService {
     }
 
     public Reporte actualizarEstado(int id, EstadoReporte estado) {
+        // 1. Actualiza en BD (Sprint 4)
         reporteRepository.actualizarEstado(id, estado);
         
-        // CONSERVACIÓN DEL SPRINT 3: Deja rastro del cambio de estado
+        // 2. Deja constancia en el archivo de texto (Sprint 3)
         GestorArchivosTexto.registrarActividad("BD: Estado actualizado reporte #" + id + " a " + estado);
         
         return buscarPorId(id).get();
