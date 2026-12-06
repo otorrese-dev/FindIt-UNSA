@@ -1,128 +1,102 @@
 package finditunsa.repositorios;
 
-import finditunsa.archivos.GestorArchivosObjetos;
-import finditunsa.modelos.DatosSistema;
+import finditunsa.modelos.Rol;
 import finditunsa.modelos.Usuario;
-
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-//MODULO: Persistencia de Usuarios y Archivos de Objetos
-//DESCRIPCION: Repositorio de usuarios conectado al contenedor DatosSistema y al archivo .dat.
-
+/**
+ * PROYECTO: FindIt UNSA
+ * RESPONSABLE: INTEGRANTE 1
+ * MODULO: Migración de usuarios a Supabase
+ */
 public class UsuarioRepository {
-    private final List<Usuario> usuarios;
-    private final DatosSistema datosSistema;
 
-    // CONSTRUCTOR PARA INICIALIZAR EL REPOSITORIO CON LOS DATOS DEL SISTEMA
-    public UsuarioRepository(DatosSistema datos) {
-        // Validar que el contenedor de datos no sea nulo
-        if (datos == null) {
-            throw new IllegalArgumentException("Los datos del sistema no pueden ser nulos.");
-        }
-        // Enlazar la referencia de DatosSistema y su lista de usuarios
-        this.datosSistema = datos;
-        this.usuarios = datos.usuarios;
-    }
-
-    // METODO PARA GUARDAR O ACTUALIZAR USUARIO
     public Usuario guardar(Usuario usuario) {
-        // Validar que el usuario no sea nulo
-        if (usuario == null) {
-            throw new IllegalArgumentException("El usuario no puede ser nulo.");
-        }
+        // No se envía "activo": la BD lo deja en true por defecto
+        String sql = "INSERT INTO usuarios (nombre, correo, contrasena, rol) VALUES (?, ?, ?, ?) RETURNING id";
+        try (Connection conn = ConexionBD.getConexion();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, usuario.getNombre());
+            pstmt.setString(2, usuario.getCorreo().trim().toLowerCase());
+            pstmt.setString(3, usuario.getContrasena());
+            pstmt.setString(4, usuario.getRol().name());
 
-        // Normalizar correo (minúsculas y sin espacios)
-        String correo = usuario.getCorreo() == null
-                ? ""
-                : usuario.getCorreo().trim().toLowerCase();
-
-        // Verificar que el correo no esté vacío
-        if (correo.isEmpty()) {
-            throw new IllegalArgumentException("El correo del usuario es obligatorio.");
-        }
-
-        // Verificar que no exista otro usuario distinto con el mismo correo
-        for (Usuario u : usuarios) {
-            if (u.getCorreo() != null && u.getCorreo().equalsIgnoreCase(correo) && u.getId() != usuario.getId()) {
-                throw new IllegalArgumentException("Ya existe un usuario con ese correo.");
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) {
+                usuario.setId(rs.getInt("id"));
             }
+            return usuario;
+        } catch (SQLException e) {
+            throw new IllegalArgumentException("Error al registrar en BD: " + e.getMessage());
         }
-
-        // Asignar ID autoincremental si el usuario es nuevo
-        if (usuario.getId() == 0) {
-            int maxId = 0;
-            // Buscar el ID más alto registrado actualmente
-            for (Usuario u : usuarios) {
-                if (u.getId() > maxId) {
-                    maxId = u.getId();
-                }
-            }
-            usuario.setId(maxId + 1);
-        }
-
-        // Guardar correo normalizado en el objeto usuario
-        usuario.setCorreo(correo);
-
-        // Verificar si el usuario ya existe en la lista para actualizarlo
-        boolean existe = false;
-        for (int i = 0; i < usuarios.size(); i++) {
-            if (usuarios.get(i).getId() == usuario.getId()) {
-                usuarios.set(i, usuario);
-                existe = true;
-                break;
-            }
-        }
-
-        // Si no existía previamente, agregarlo a la lista
-        if (!existe) {
-            usuarios.add(usuario);
-        }
-
-        // Guardar automáticamente los cambios en el archivo datos_sistema.dat
-        GestorArchivosObjetos.guardar(datosSistema);
-        return usuario;
     }
 
-    // METODO PARA BUSCAR POR CORREO
     public Optional<Usuario> buscarPorCorreo(String correo) {
-        // Validar si el correo es nulo
-        if (correo == null) {
+        String sql = "SELECT * FROM usuarios WHERE correo = ?";
+        try (Connection conn = ConexionBD.getConexion();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, correo.trim().toLowerCase());
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) return Optional.of(mapearUsuario(rs));
+            return Optional.empty();
+        } catch (SQLException e) {
             return Optional.empty();
         }
-        // Normalizar correo y recorrer la lista buscando coincidencia
-        String normalizado = correo.trim().toLowerCase();
-        for (Usuario u : usuarios) {
-            if (u.getCorreo() != null && u.getCorreo().equalsIgnoreCase(normalizado)) {
-                return Optional.of(u);
-            }
-        }
-        // Retornar vacío si no se encuentra
-        return Optional.empty();
     }
 
-    // METODO PARA BUSCAR POR ID
     public Optional<Usuario> buscarPorId(int id) {
-        // Recorrer la lista buscando coincidencia de ID
-        for (Usuario u : usuarios) {
-            if (u.getId() == id) {
-                return Optional.of(u);
-            }
+        String sql = "SELECT * FROM usuarios WHERE id = ?";
+        try (Connection conn = ConexionBD.getConexion();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, id);
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) return Optional.of(mapearUsuario(rs));
+            return Optional.empty();
+        } catch (SQLException e) {
+            return Optional.empty();
         }
-        // Retornar vacío si no se encuentra
-        return Optional.empty();
     }
 
-    // METODO PARA VERIFICAR SI EXISTE CORREO
-    public boolean existeCorreo(String correo) {
-        // Reutilizar la búsqueda por correo para confirmar existencia
-        return buscarPorCorreo(correo).isPresent();
-    }
-
-    // METODO PARA LISTAR USUARIOS
     public List<Usuario> listar() {
-        // Devolver una copia defensiva de la lista
-        return new ArrayList<>(usuarios);
+        List<Usuario> lista = new ArrayList<>();
+        String sql = "SELECT * FROM usuarios ORDER BY id";
+        try (Connection conn = ConexionBD.getConexion();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) lista.add(mapearUsuario(rs));
+        } catch (SQLException e) {
+            System.err.println("Error al listar: " + e.getMessage());
+        }
+        return lista;
+    }
+
+    public void actualizar(Usuario u) {
+        String sql = "UPDATE usuarios SET nombre=?, correo=?, contrasena=? WHERE id=?";
+        try (Connection conn = ConexionBD.getConexion();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, u.getNombre());
+            pstmt.setString(2, u.getCorreo());
+            pstmt.setString(3, u.getContrasena());
+            pstmt.setInt(4, u.getId());
+            pstmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error al actualizar: " + e.getMessage());
+        }
+    }
+
+    // Convierte una fila de la tabla usuarios en un objeto Usuario
+    private Usuario mapearUsuario(ResultSet rs) throws SQLException {
+        Usuario u = new Usuario();
+        u.setId(rs.getInt("id"));
+        u.setNombre(rs.getString("nombre"));
+        u.setCorreo(rs.getString("correo"));
+        u.setContrasena(rs.getString("contrasena"));
+        u.setRol(Rol.valueOf(rs.getString("rol")));
+        //se lee el estado de la cuenta desde la columna "activo"
+        u.setActivo(rs.getBoolean("activo"));
+        return u;
     }
 }
