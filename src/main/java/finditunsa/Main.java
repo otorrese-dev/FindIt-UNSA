@@ -1,64 +1,44 @@
 package finditunsa;
 
 import finditunsa.archivos.GestorArchivosBinarios;
-import finditunsa.archivos.GestorArchivosObjetos;
 import finditunsa.archivos.GestorArchivosTexto;
 import finditunsa.interfaz.LoginFrame;
-import finditunsa.modelos.DatosSistema;
-import finditunsa.modelos.Rol;
-import finditunsa.repositorios.UsuarioRepository;
+import finditunsa.repositorios.*;
 import finditunsa.servicios.*;
+import javax.swing.*;
 
-/**
- * RESPONSABLE: INTEGRACION (INTEGRANTE 3 - LIDER)
- * MODULO: Arranque y Persistencia
- */
 public class Main {
     public static void main(String[] args) {
-        
-        // 1. CARGAR DATOS DEL ARCHIVO .DAT
-        DatosSistema datos = GestorArchivosObjetos.cargar();
-        
-        // 2. LEER ARCHIVOS COMPLEMENTARIOS
+
+        try {
+            ConexionBD.getConexion().close();
+            System.out.println("Conexión exitosa a Supabase");
+        } catch (Exception e) {
+            System.err.println("Error de conexión: " + e.getMessage());
+        }
+
+        // Lectura de archivos del Sprint 3 al iniciar
         GestorArchivosBinarios.leerEstadisticas();
         GestorArchivosTexto.leerHistorial();
 
-        // 3. INICIALIZAR SERVICIOS
-        UsuarioRepository usuarioRepository = new UsuarioRepository(datos);
-        AutenticacionService autenticacion = new AutenticacionService(usuarioRepository);
-        ReporteService reporteService = new ReporteService(datos);
+        // 1. Repositorios
+        UsuarioRepository usuarioRepo = new UsuarioRepository();
+        ReporteRepository reporteRepo = new ReporteRepository();
+        DevolucionRepository devolucionRepo = new DevolucionRepository(reporteRepo, usuarioRepo);
+        CoincidenciaRepository coincidenciaRepo = new CoincidenciaRepository(reporteRepo);
+
+        // 2. Servicios
+        AutenticacionService autenticacion = new AutenticacionService(usuarioRepo);
+        ReporteService reporteService = new ReporteService(reporteRepo);
         BusquedaService busquedaService = new BusquedaService(reporteService);
-        CoincidenciaService coincidenciaService = new CoincidenciaService(reporteService, datos);
-        DevolucionService devolucionService = new DevolucionService(reporteService, datos);
+        CoincidenciaService coincidenciaService = new CoincidenciaService(reporteService, coincidenciaRepo);
+        DevolucionService devolucionService = new DevolucionService(reporteService, devolucionRepo);
 
-        // 4. CARGAR DATOS DEMO SI ESTÁ VACÍO
-        if (datos.usuarios.isEmpty()) {
-            cargarDatosDemo(autenticacion);
-            GestorArchivosTexto.registrarActividad("Sistema inicializado. Datos demo creados.");
-        }
-
-        // 5. CREAR/ACTUALIZAR EL ARCHIVO BINARIO AL INICIAR
-        // Esto asegura que estadisticas.bin exista siempre, incluso si no hay devoluciones aún.
-        GestorArchivosBinarios.guardarEstadisticas(
-                datos.usuarios.size(),
-                datos.reportes.size(),
-                datos.devoluciones.size()
-        );
-
-        // 6. ABRIR INTERFAZ
+        // 3. Iniciar Interfaz
         LoginFrame login = new LoginFrame(
                 autenticacion, reporteService, busquedaService,
-                coincidenciaService, devolucionService, usuarioRepository
+                coincidenciaService, devolucionService, usuarioRepo
         );
         login.setVisible(true);
-    }
-
-    private static void cargarDatosDemo(AutenticacionService autenticacion) {
-        try {
-            autenticacion.registrarUsuario("Administrador FindIt UNSA", "admin@unsa.edu.pe", "admin123", Rol.ADMINISTRADOR);
-        } catch (Exception ignored) {}
-        try {
-            autenticacion.registrarUsuario("Ana Estudiante", "ana@unsa.edu.pe", "1234", Rol.USUARIO);
-        } catch (Exception ignored) {}
     }
 }
