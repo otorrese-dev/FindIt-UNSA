@@ -12,8 +12,9 @@ import java.util.List;
 
 /**
  * PROYECTO: FindIt UNSA
+ * SPRINT: 6 (Mejoras)
  * RESPONSABLE: INTEGRANTE 3
- * MODULO: Panel principal, vista global de la comunidad y detalles de reportes.
+ * MODULO: Panel principal, vistas globales y detalles con imagen.
  */
 public class InicioPanel extends JPanel {
     private final ReporteService rs;
@@ -205,7 +206,7 @@ public class InicioPanel extends JPanel {
         tablaGlobal.cargar(rs.listarReportes());
     }
 
-    // Muestra una ventana con todos los datos del reporte seleccionado en la tabla global
+    // Muestra una ventana con los datos del reporte seleccionado y, si tiene, su foto
     private void mostrarDetalles() {
         Reporte seleccionado = tablaGlobal.getReporteSeleccionado();
         if (seleccionado == null) {
@@ -243,14 +244,42 @@ public class InicioPanel extends JPanel {
         sb.append("Marca: ").append(marca != null ? marca : "No especificada").append("\n");
         sb.append("Fecha del evento: ").append(obj.getFechaEvento()).append("\n");
 
+        // --- Texto del detalle ---
         JTextArea textArea = new JTextArea(sb.toString());
         textArea.setEditable(false);
         textArea.setFont(Estilos.TEXTO);
         textArea.setBackground(Estilos.FONDO_CLARO);
-
         JScrollPane scrollPane = new JScrollPane(textArea);
-        scrollPane.setPreferredSize(new Dimension(450, 400));
 
-        JOptionPane.showMessageDialog(this, scrollPane, "Detalles del Reporte", JOptionPane.INFORMATION_MESSAGE);
+        // --- Imagen del reporte ---
+        // Por defecto se muestra un aviso; si hay foto, se reemplaza por la imagen
+        JLabel lblFoto = new JLabel("Este reporte no tiene una imagen adjunta.", SwingConstants.CENTER);
+        lblFoto.setPreferredSize(new Dimension(300, 300));
+        lblFoto.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+
+        if (obj.getFotoUrl() != null && !obj.getFotoUrl().isEmpty()) {
+            try {
+                // URI.create(...).toURL() evita el aviso de método obsoleto de new URL(...)
+                java.net.URL url = java.net.URI.create(obj.getFotoUrl()).toURL();
+                java.awt.Image img = javax.imageio.ImageIO.read(url);
+                if (img != null) {
+                    // Se escala a 300 px de ancho; el alto (-1) se calcula para mantener la proporción
+                    java.awt.Image scaled = img.getScaledInstance(300, -1, java.awt.Image.SCALE_SMOOTH);
+                    lblFoto.setText("");
+                    lblFoto.setIcon(new ImageIcon(scaled));
+                }
+            } catch (Exception ex) {
+                // Si la URL falla o no es una imagen válida, se avisa sin romper la ventana
+                lblFoto.setText("Error al cargar la imagen.");
+            }
+        }
+
+        // --- Ensamblado: texto a la izquierda y foto a la derecha ---
+        JPanel panelPrincipal = new JPanel(new BorderLayout(15, 15));
+        panelPrincipal.add(scrollPane, BorderLayout.CENTER);
+        panelPrincipal.add(lblFoto, BorderLayout.EAST);
+        panelPrincipal.setPreferredSize(new Dimension(750, 400));
+
+        JOptionPane.showMessageDialog(this, panelPrincipal, "Detalles del Reporte", JOptionPane.INFORMATION_MESSAGE);
     }
 }
