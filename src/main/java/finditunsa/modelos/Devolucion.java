@@ -1,10 +1,11 @@
 package finditunsa.modelos;
 
-import java.time.LocalDateTime;
 import java.io.Serializable;
 
+import java.time.LocalDateTime;
+
 public class Devolucion implements Serializable {
-    // Atributos
+    private static final long serialVersionUID = 1L;
     private int id;
     private ReportePerdido reportePerdido;
     private ReporteEncontrado reporteEncontrado;
@@ -14,7 +15,6 @@ public class Devolucion implements Serializable {
     private LocalDateTime fechaSolicitud;
     private LocalDateTime fechaEntrega;
 
-    // Constructor sobrecargado
     public Devolucion(int id, ReportePerdido reportePerdido, ReporteEncontrado reporteEncontrado,
                       Usuario solicitante, String observaciones) {
         this.id = id;
@@ -26,35 +26,17 @@ public class Devolucion implements Serializable {
         this.fechaSolicitud = LocalDateTime.now();
     }
 
-    // Getters y Setters
-    public int getId() {
-        return id; 
-    }
-    public ReportePerdido getReportePerdido() { 
-        return reportePerdido; 
-    }
-    public ReporteEncontrado getReporteEncontrado() { 
-        return reporteEncontrado; 
-    }
-    public Usuario getSolicitante() { 
-        return solicitante; 
-    }
-    public EstadoDevolucion getEstado() { 
-        return estado; 
-    }
-    public void setEstado(EstadoDevolucion estado) { 
-        this.estado = estado; 
-    }
-    public String getObservaciones() { 
-        return observaciones; 
-    }
-    public LocalDateTime getFechaSolicitud() { 
-        return fechaSolicitud; 
-    }
-    public LocalDateTime getFechaEntrega() { 
-        return fechaEntrega; 
-    }
-    public void setFechaEntrega(LocalDateTime fechaEntrega) { 
-        this.fechaEntrega = fechaEntrega; 
+    public int getId() { return id; }
+    public ReportePerdido getReportePerdido() { return reportePerdido; }
+    public ReporteEncontrado getReporteEncontrado() { return reporteEncontrado; }
+    public Usuario getSolicitante() { return solicitante; }
+    public EstadoDevolucion getEstado() { return estado; }
+    public void setEstado(EstadoDevolucion estado) { this.estado = estado; }
+    public String getObservaciones() { return observaciones; }
+    public LocalDateTime getFechaSolicitud() { return fechaSolicitud; }
+    public LocalDateTime getFechaEntrega() { return fechaEntrega; }
+    public void setFechaEntrega(LocalDateTime fechaEntrega) { this.fechaEntrega = fechaEntrega; }
+    public void setId(int id) {
+        this.id = id;
     }
 }
