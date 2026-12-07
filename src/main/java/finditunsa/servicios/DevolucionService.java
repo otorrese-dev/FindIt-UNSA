@@ -1,106 +1,97 @@
 package finditunsa.servicios;
 
 import finditunsa.archivos.GestorArchivosBinarios;
-import finditunsa.archivos.GestorArchivosObjetos;
 import finditunsa.archivos.GestorArchivosTexto;
 import finditunsa.modelos.*;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
+import finditunsa.repositorios.DevolucionRepository;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * MODULO: Persistencia Binaria e Integracion
- * DESCRIPCION: Servicio encargado de gestionar el ciclo de vida de las devoluciones
- * (solicitud, verificación, autorización y entrega) integrando persistencia en .dat, .txt y .bin.
+ * RESPONSABLE: INTEGRANTE 3
+ * MODULO: Servicios de Devoluciones
+ * DESCRIPCION: Gestiona el flujo de las devoluciones (Solicitar -> Verificar -> Autorizar -> Entregar).
+ *              Aplica persistencia dual: Base de Datos (Sprint 4) y Archivos de respaldo (Sprint 3).
  */
 public class DevolucionService {
     private final ReporteService reporteService;
-    private final List<Devolucion> devoluciones;
-    private final DatosSistema datosSistema;
+    private final DevolucionRepository devolucionRepository;
 
-    // Inicializa el servicio enlazando la lista de devoluciones del contenedor principal del sistema.
-    public DevolucionService(ReporteService reporteService, DatosSistema datos) {
+    // Inyección de dependencias por constructor
+    public DevolucionService(ReporteService reporteService, DevolucionRepository repo) {
         this.reporteService = reporteService;
-        this.datosSistema = datos;
-        this.devoluciones = datos.devoluciones;
+        this.devolucionRepository = repo;
     }
 
-    // Registra una nueva solicitud de devolución vinculando un reporte perdido con uno encontrado.
     public Devolucion solicitar(int idPerdido, int idEncontrado, Usuario solicitante, String obs) {
-        Reporte p = reporteService.buscarPorId(idPerdido).orElseThrow(() -> new IllegalArgumentException("ID perdido no existe"));
-        Reporte e = reporteService.buscarPorId(idEncontrado).orElseThrow(() -> new IllegalArgumentException("ID encontrado no existe"));
+        // Validación: Buscamos ambos reportes en la base de datos
+        Optional<Reporte> optPerdido = reporteService.buscarPorId(idPerdido);
+        Optional<Reporte> optEncontrado = reporteService.buscarPorId(idEncontrado);
 
-        // Valida que cada ID corresponda efectivamente a su subtipo de reporte
-        if (!(p instanceof ReportePerdido) || !(e instanceof ReporteEncontrado)) {
-            throw new IllegalArgumentException("Los IDs no corresponden al tipo correcto.");
+        // Sin funciones flecha: validación tradicional
+        if (!optPerdido.isPresent() || !optEncontrado.isPresent()) {
+            throw new IllegalArgumentException("Uno o ambos IDs de reporte no existen.");
         }
 
-        // Genera un ID autoincremental basado en el mayor ID registrado
-        int id = 1;
-        for (Devolucion d : devoluciones) if (d.getId() >= id) id = d.getId() + 1;
+        Reporte p = optPerdido.get();
+        Reporte e = optEncontrado.get();
 
-        Devolucion dev = new Devolucion(id, (ReportePerdido) p, (ReporteEncontrado) e, solicitante, obs);
-        devoluciones.add(dev);
+        // Verificamos que el tipo de reporte coincida con lo solicitado (Polimorfismo)
+        if (!(p instanceof ReportePerdido) || !(e instanceof ReporteEncontrado)) {
+            throw new IllegalArgumentException("Los IDs no corresponden al tipo de reporte correcto (Perdido/Encontrado).");
+        }
 
-        // Guarda el estado actualizado en disco y registra el evento en el log
-        GestorArchivosObjetos.guardar(datosSistema);
-        GestorArchivosTexto.registrarActividad("Solicitud de devolución ID: " + id);
+        // 1. Guarda en la Base de Datos (Sprint 4)
+        Devolucion dev = new Devolucion(0, (ReportePerdido) p, (ReporteEncontrado) e, solicitante, obs);
+        dev = devolucionRepository.guardar(dev);
+
+        // 2. Mantiene el registro en el archivo de texto de auditoría (Sprint 3)
+        GestorArchivosTexto.registrarActividad("Solicitud de devolución registrada en BD ID: " + dev.getId());
+
         return dev;
     }
 
-    // Cambia el estado de una devolución de SOLICITADA a VERIFICADA tras validar la propiedad.
     public void verificar(int id) {
-        Devolucion d = buscarPorId(id);
-        if (d.getEstado() != EstadoDevolucion.SOLICITADA) throw new IllegalStateException("Estado incorrecto.");
-        d.setEstado(EstadoDevolucion.VERIFICADA);
-
-        GestorArchivosObjetos.guardar(datosSistema);
-        GestorArchivosTexto.registrarActividad("Devolución verificada ID: " + id);
+        devolucionRepository.actualizarEstado(id, EstadoDevolucion.VERIFICADA);
+        GestorArchivosTexto.registrarActividad("Devolución ID: " + id + " VERIFICADA");
     }
 
-
-    // Aprueba una devolución previamente verificada, dejándola lista para entrega física.
     public void autorizar(int id) {
-        Devolucion d = buscarPorId(id);
-        if (d.getEstado() != EstadoDevolucion.VERIFICADA) throw new IllegalStateException("Estado incorrecto.");
-        d.setEstado(EstadoDevolucion.AUTORIZADA);
-
-        GestorArchivosObjetos.guardar(datosSistema);
-        GestorArchivosTexto.registrarActividad("Devolución autorizada ID: " + id);
+        devolucionRepository.actualizarEstado(id, EstadoDevolucion.AUTORIZADA);
+        GestorArchivosTexto.registrarActividad("Devolución ID: " + id + " AUTORIZADA");
     }
 
-    // Concreta la entrega del objeto, cierra ambos reportes asociados y actualiza las estadísticas binarias.
     public void entregar(int id) {
-        Devolucion d = buscarPorId(id);
-        if (d.getEstado() != EstadoDevolucion.AUTORIZADA) throw new IllegalStateException("Estado incorrecto.");
-
-        d.setEstado(EstadoDevolucion.ENTREGADA);
-        d.setFechaEntrega(LocalDateTime.now());
-
-        // Marca tanto el reporte de pérdida como el de hallazgo como devueltos
+        // 1. Actualiza el estado en la Base de Datos (Sprint 4)
+        devolucionRepository.actualizarEstado(id, EstadoDevolucion.ENTREGADA);
+        
+        Optional<Devolucion> optDevolucion = devolucionRepository.buscarPorId(id);
+        if (!optDevolucion.isPresent()) {
+            throw new IllegalArgumentException("No se encontró la devolución con ID: " + id);
+        }
+        
+        Devolucion d = optDevolucion.get();
+        
+        // Al entregar el objeto, actualizamos el estado de AMBOS reportes a DEVUELTO
         reporteService.actualizarEstado(d.getReportePerdido().getId(), EstadoReporte.DEVUELTO);
         reporteService.actualizarEstado(d.getReporteEncontrado().getId(), EstadoReporte.DEVUELTO);
 
-        // Persiste en los tres formatos: objetos (.dat), bitácora (.txt) y contadores (.bin)
-        GestorArchivosObjetos.guardar(datosSistema);
+        // 2. Mantiene los archivos de respaldo del Sprint 3
         GestorArchivosTexto.registrarActividad("Devolución ENTREGADA ID: " + id);
-        GestorArchivosBinarios.guardarEstadisticas(datosSistema.usuarios.size(), datosSistema.reportes.size(), devoluciones.size());
+
+        // Actualiza el archivo binario con las nuevas estadísticas del sistema
+        GestorArchivosBinarios.guardarEstadisticas(
+                0, // Contador de usuarios (se puede ajustar)
+                reporteService.listarReportes().size(),
+                devolucionRepository.listarTodas().size()
+        );
     }
 
-    // Busca una devolución por su identificador único.
-
-    public Devolucion buscarPorId(int id) {
-        for (Devolucion d : devoluciones) if (d.getId() == id) return d;
-        throw new IllegalArgumentException("Devolución no existe");
+    public List<Devolucion> listarTodas() { 
+        return devolucionRepository.listarTodas(); 
     }
-
-    // Devuelve una copia de todas las devoluciones registradas en el sistema.
-    public List<Devolucion> listarTodas() { return new ArrayList<>(devoluciones); }
-
-    // Filtra y devuelve las devoluciones realizadas por un usuario específico.
-    public List<Devolucion> listarPorSolicitante(Usuario u) {
-        List<Devolucion> l = new ArrayList<>();
-        for (Devolucion d : devoluciones) if (d.getSolicitante().getId() == u.getId()) l.add(d);
-        return l;
+    
+    public List<Devolucion> listarPorSolicitante(Usuario u) { 
+        return devolucionRepository.listarPorSolicitante(u.getId()); 
     }
 }
