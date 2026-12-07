@@ -1,107 +1,121 @@
 package finditunsa.servicios;
 
-import finditunsa.archivos.GestorArchivosObjetos;
+import finditunsa.archivos.GestorArchivosTexto;
 import finditunsa.modelos.*;
-import finditunsa.utilidades.Validador;
+import finditunsa.repositorios.CoincidenciaRepository;
 import java.util.ArrayList;
 import java.util.List;
 
-// MODULO: Persistencia e Integracion de Coincidencias
-// DESCRIPCION: Calcula coincidencias y conserva sus resultados en el archivo .dat.
+/**
+ * PROYECTO: FindIt UNSA
+ * RESPONSABLE: INTEGRANTE 3
+ * MODULO: Coincidencias con lógica ponderada (0-100)
+ */
 public class CoincidenciaService {
-    // Puntaje mínimo requerido para considerar que dos reportes podrían ser el mismo objeto
-    private static final int PUNTAJE_MINIMO = 3;
+    // Solo se guardan las coincidencias de nivel "Media" hacia arriba
+    private static final int PUNTAJE_MINIMO = 40;
 
     private final ReporteService reporteService;
-    private final List<Coincidencia> coincidencias;
-    private final DatosSistema datosSistema;
+    private final CoincidenciaRepository coincidenciaRepository;
 
-    // Inicializa el servicio enlazando la lista de coincidencias del contenedor principal del sistema.
-    public CoincidenciaService(ReporteService reporteService, DatosSistema datos) {
+    public CoincidenciaService(ReporteService reporteService, CoincidenciaRepository repo) {
         this.reporteService = reporteService;
-        this.datosSistema = datos;
-        this.coincidencias = datos.coincidencias;
+        this.coincidenciaRepository = repo;
     }
 
-    // Recalcula todas las posibles coincidencias entre reportes perdidos y encontrados activos,
-    // persiste los resultados en disco y devuelve la lista actualizada.
+    // Recalcula todas las coincidencias comparando cada reporte perdido con cada encontrado
     public List<Coincidencia> generarCoincidencias() {
-        coincidencias.clear();
+        // Se borran las anteriores y el contador de ids vuelve a empezar en 1
+        coincidenciaRepository.eliminarTodas();
         int secuenciaId = 1;
+        List<Coincidencia> nuevas = new ArrayList<>();
 
         for (ReportePerdido p : reporteService.listarPerdidos()) {
             for (ReporteEncontrado e : reporteService.listarEncontrados()) {
-                // Omite reportes que ya fueron devueltos
+                // Validación 1: se ignoran los reportes que ya fueron devueltos
                 if (p.getEstado() == EstadoReporte.DEVUELTO || e.getEstado() == EstadoReporte.DEVUELTO) continue;
-
-                // Evita emparejar reportes creados por el mismo usuario
+                // Validación 2: un usuario no puede coincidir con sus propios reportes
                 if (p.getUsuario().getId() == e.getUsuario().getId()) continue;
 
-                ResultadoCoincidencia res = evaluar(p, e);
-                if (res.puntaje >= PUNTAJE_MINIMO) {
-                    coincidencias.add(new Coincidencia(secuenciaId++, p, e, res.puntaje, new ArrayList<>(res.caracteristicas)));
+                ResultadoCoincidencia resultado = evaluar(p, e);
+
+                // Solo se guarda si el puntaje alcanza el mínimo
+                if (resultado.puntaje >= PUNTAJE_MINIMO) {
+                    Coincidencia c = new Coincidencia(secuenciaId++, p, e, resultado.puntaje, resultado.caracteristicas);
+                    coincidenciaRepository.guardar(c);
+                    nuevas.add(c);
                 }
             }
         }
 
-        // Guarda las coincidencias generadas en el archivo binario de objetos (.dat)
-        GestorArchivosObjetos.guardar(datosSistema);
-        return new ArrayList<>(coincidencias);
+        GestorArchivosTexto.registrarActividad("Se recalcularon " + nuevas.size() + " coincidencias (Escala 0-100).");
+        return nuevas;
+    }
+
+    public List<Coincidencia> listarCoincidencias() {
+        return coincidenciaRepository.listarTodas();
     }
 
     /**
-     * Devuelve una copia de la lista actual de coincidencias registradas.
+     * Calcula el porcentaje de compatibilidad (máximo 100 puntos):
+     * categoría 40 + área 20 + sitio 15 + color 15 + marca 10.
      */
-    public List<Coincidencia> listarCoincidencias() { return new ArrayList<>(coincidencias); }
-
-    // Compara los atributos de los objetos de ambos reportes y calcula un puntaje de similitud.
     private ResultadoCoincidencia evaluar(ReportePerdido perdido, ReporteEncontrado encontrado) {
         Objeto a = perdido.getObjeto();
         Objeto b = encontrado.getObjeto();
         int puntaje = 0;
+        // Aquí se guarda el motivo de cada punto sumado, para mostrarlo en la interfaz
         List<String> caracteristicas = new ArrayList<>();
 
-        // Ponderación de criterios de coincidencia
-        if (sonSimilares(a.getNombre(), b.getNombre())) { 
-            puntaje += 3; caracteristicas.add("Nombre similar"); 
+        // 1. Categoría (40 puntos): es el criterio más importante
+        if (a.getCategoria() == b.getCategoria()) {
+            puntaje += 40;
+            caracteristicas.add("Misma categoría (+40)");
         }
-        if (a.getCategoria() != null && b.getCategoria() != null && a.getCategoria() == b.getCategoria()) { 
-            puntaje += 2; caracteristicas.add("Misma categoría"); 
+
+        // 2. Área universitaria (20 puntos): se verifica que ambas áreas existan antes de comparar
+        if (perdido.getArea() != null && encontrado.getArea() != null &&
+                perdido.getArea().getId() == encontrado.getArea().getId()) {
+            puntaje += 20;
+            caracteristicas.add("Misma área universitaria (+20)");
         }
-        if (sonIguales(a.getColor(), b.getColor())) { 
-            puntaje++; caracteristicas.add("Mismo color"); 
+
+        // 3. Sitio específico (15 puntos): basta con que una ubicación contenga a la otra
+        if (esValido(a.getUbicacion()) && esValido(b.getUbicacion()) &&
+                a.getUbicacion().toLowerCase().contains(b.getUbicacion().toLowerCase())) {
+            puntaje += 15;
+            caracteristicas.add("Sitio específico similar (+15)");
         }
-        if (sonIguales(a.getMarca(), b.getMarca())) { 
-            puntaje++; caracteristicas.add("Misma marca"); 
+
+        // 4. Color (15 puntos): se compara sin distinguir mayúsculas
+        if (esValido(a.getColor()) && esValido(b.getColor()) && a.getColor().equalsIgnoreCase(b.getColor())) {
+            puntaje += 15;
+            caracteristicas.add("Mismo color (+15)");
         }
-        if (sonSimilares(a.getUbicacion(), b.getUbicacion())) { 
-            puntaje++; caracteristicas.add("Ubicación similar"); 
-        }
-        if (sonSimilares(a.getCaracteristicas(), b.getCaracteristicas())) { 
-            puntaje++; caracteristicas.add("Características similares"); 
+
+        // 5. Marca (10 puntos)
+        if (esValido(a.getMarca()) && esValido(b.getMarca()) && a.getMarca().equalsIgnoreCase(b.getMarca())) {
+            puntaje += 10;
+            caracteristicas.add("Misma marca (+10)");
         }
 
         return new ResultadoCoincidencia(puntaje, caracteristicas);
     }
 
-    // Verifica igualdad exacta entre dos cadenas tras normalizarlas (sin tildes, espacios extra ni mayúsculas).
-    private boolean sonIguales(String a, String b) {
-        String na = Validador.normalizar(a);
-        String nb = Validador.normalizar(b);
-        return !na.isEmpty() && !nb.isEmpty() && na.equals(nb);
+    // Un valor sirve para comparar solo si no es nulo, no está vacío y no es "Otro"
+    // (dos objetos con "Otro" no significan que tengan el mismo color o marca)
+    private boolean esValido(String s) {
+        return s != null && !s.trim().isEmpty() && !s.equalsIgnoreCase("Otro");
     }
 
-    // Verifica si una cadena normalizada está contenida dentro de la otra.
-    private boolean sonSimilares(String a, String b) {
-        String na = Validador.normalizar(a);
-        String nb = Validador.normalizar(b);
-        return !na.isEmpty() && !nb.isEmpty() && (na.contains(nb) || nb.contains(na));
-    }
-
-    // Clase interna auxiliar para encapsular el resultado de la evaluación entre dos reportes.
+    // Clase auxiliar para devolver el puntaje y sus motivos juntos
     private static class ResultadoCoincidencia {
         private final int puntaje;
         private final List<String> caracteristicas;
-        private ResultadoCoincidencia(int p, List<String> c) { puntaje = p; caracteristicas = c; }
+
+        private ResultadoCoincidencia(int puntaje, List<String> caracteristicas) {
+            this.puntaje = puntaje;
+            this.caracteristicas = caracteristicas;
+        }
     }
 }
