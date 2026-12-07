@@ -13,7 +13,7 @@ El desarrollo se organizó en cuatro sprints principales:
 - **Sprint 1 – Lógica de negocio:** Implementación de modelos, servicios y reglas de negocio utilizando POO y almacenamiento en memoria.
 - **Sprint 2 – Interfaz gráfica:** Desarrollo de la interfaz con Java Swing, integración de los servicios y navegación según roles.
 - **Sprint 3 – Persistencia local:** Incorporación de almacenamiento permanente mediante archivos de objetos, texto y binarios (`java.io`).
-- **Sprint 4 – Base de datos en la nube:** Migración e integración de la persistencia principal a **Supabase (PostgreSQL)** utilizando **JDBC**. Se migraron los repositorios a SQL, se implementaron transacciones y se adaptaron los servicios, conservando los archivos del Sprint 3 como sistema de logs y respaldos.
+- **Sprint 4 – Base de datos, Catálogos e Imágenes:** Migración de la persistencia principal a **Supabase (PostgreSQL)** mediante **JDBC** con transacciones. Integración de **Supabase Storage** para el manejo de imágenes. Se implementaron catálogos dinámicos (áreas, colores, marcas), se optimizó el motor de coincidencias con un algoritmo ponderado (0-100) y se rediseñó el panel principal con pestañas. Los archivos del Sprint 3 se conservan como bitácora de auditoría y respaldos locales.
 
 Durante los diferentes sprints se realizaron refactorizaciones y correcciones para mejorar el funcionamiento del sistema, asegurando la consistencia de los datos y la separación de responsabilidades.
 
@@ -24,6 +24,7 @@ Durante los diferentes sprints se realizaron refactorizaciones y correcciones pa
 - **Arquitectura:** Organización por capas.
 - **Persistencia local (Sprint 3):** Serialización de objetos, archivos de texto y binarios.
 - **Base de datos (Sprint 4):** PostgreSQL alojado en Supabase.
+- **Almacenamiento de archivos:** Supabase Storage (API REST vía `HttpClient`).
 - **Conectividad:** JDBC (Java Database Connectivity) con `PreparedStatement`.
 - **Entorno de desarrollo:** IntelliJ IDEA, Eclipse, NetBeans o VS Code.
 
@@ -32,20 +33,23 @@ Para ejecutar la versión actual, es **obligatorio** incluir el driver de Postgr
 ## 3. Funcionalidades principales
 
 ### Usuario
+
 - Iniciar sesión y registrar una cuenta.
-- Registrar objetos perdidos y encontrados.
+- Registrar objetos perdidos y encontrados adjuntando fotografías (almacenadas en la nube).
+- Seleccionar áreas universitarias y catálogos dinámicos (con opción de ingresar valores personalizados).
 - Consultar y administrar sus propios reportes.
-- Buscar objetos mediante los filtros disponibles.
-- Consultar posibles coincidencias.
+- Buscar objetos y visualizar detalles con fotos en el panel global.
+- Consultar posibles coincidencias calculadas por porcentaje (0-100%).
 - Solicitar la devolución de un objeto.
 - Consultar y actualizar su perfil.
 
 ### Administrador
-- Consultar reportes registrados en el sistema.
-- Gestionar usuarios.
-- Revisar coincidencias.
-- Administrar las solicitudes de devolución.
-- Controlar las etapas del proceso de devolución.
+
+- Consultar reportes globales y auditar imágenes.
+- Gestionar usuarios y crear nuevos administradores.
+- Administrar catálogos (colores, marcas, lugares) y áreas universitarias.
+- Revisar y recalcular coincidencias.
+- Controlar las etapas del proceso de devolución (Solicitada, Verificada, Autorizada, Entregada).
 
 ## 4. Estructura del proyecto
 
@@ -57,8 +61,7 @@ FindIt-UNSA/
 ├── lib/
 │   └── postgresql-42.7.14.jar    # Driver JDBC para PostgreSQL
 ├── sql/
-│   ├── esquema_inicial.sql       # Creación de tablas en Supabase
-│   └── datos_prueba.sql          # Datos iniciales (Admin y Ana)
+│   ├── esquema.sql               # Creación de tablas en Supabase
 ├── data/                         # Generado automáticamente (Sprint 3)
 │   ├── objetos/
 │   │   └── datos_sistema.dat
@@ -68,22 +71,7 @@ FindIt-UNSA/
 │   └── binarios/
 │       └── estadisticas.bin
 ├── docs/
-│   ├── arquitectura.md
-│   ├── arquitectura_sprint3.md
-│   ├── arquitectura_sprint4.md
-│   ├── clases_sprint1.md
-│   ├── contratos_integracion.md
-│   ├── contratos_integracion_sprint4.md
-│   ├── distribucion_integrantes.md
-│   ├── distribucion_integrantes_sprint3.md
-│   ├── distribucion_integrantes_sprint4.md
-│   ├── instrucciones_ejecucion.md
-│   ├── modelo_entidad_relacion.md
-│   ├── modelo_relacional.md
-│   ├── integrante_1.md
-│   ├── integrante_2.md
-│   ├── integrante_3.md
-│   └── sprint2.md
+│   └── (archivos .md de documentación y distribución)
 └── src/
     └── main/
         └── java/
@@ -94,9 +82,10 @@ FindIt-UNSA/
                 │   ├── GestorArchivosObjetos.java
                 │   └── GestorArchivosTexto.java
                 ├── modelos/
+                │   ├── Area.java
+                │   ├── Catalogo.java
                 │   ├── CategoriaObjeto.java
                 │   ├── Coincidencia.java
-                │   ├── DatosSistema.java
                 │   ├── Devolucion.java
                 │   ├── EstadoDevolucion.java
                 │   ├── EstadoReporte.java
@@ -107,6 +96,8 @@ FindIt-UNSA/
                 │   ├── Rol.java
                 │   └── Usuario.java
                 ├── repositorios/
+                │   ├── AreaRepository.java
+                │   ├── CatalogoRepository.java
                 │   ├── ConexionBD.java
                 │   ├── CoincidenciaRepository.java
                 │   ├── DevolucionRepository.java
@@ -117,7 +108,8 @@ FindIt-UNSA/
                 │   ├── BusquedaService.java
                 │   ├── CoincidenciaService.java
                 │   ├── DevolucionService.java
-                │   └── ReporteService.java
+                │   ├── ReporteService.java
+                │   └── SupabaseStorageService.java
                 ├── utilidades/
                 │   └── Validador.java
                 └── interfaz/
@@ -131,6 +123,7 @@ FindIt-UNSA/
                     │   ├── TablaReportes.java
                     │   └── TarjetaEstadistica.java
                     └── paneles/
+                        ├── AdminCatalogosPanel.java
                         ├── AdminDevolucionesPanel.java
                         ├── AdminReportesPanel.java
                         ├── AdminUsuariosPanel.java
@@ -141,7 +134,6 @@ FindIt-UNSA/
                         ├── InicioPanel.java
                         ├── MiPerfilPanel.java
                         └── MisReportesPanel.java
-
 ```
 
 ## 5. Distribución de responsabilidades
@@ -167,33 +159,29 @@ FindIt-UNSA/
 
 | Integrante | Módulo | Archivos y responsabilidades |
 | --- | --- | --- |
-| **Integrante 1** | Persistencia de usuarios | `UsuarioRepository.java`: Adaptación del repositorio para guardar y recuperar usuarios serializados en `.dat`. |
-| **Integrante 2** | Persistencia de reportes | `GestorArchivosTexto.java` e integración en `ReporteService.java`: Registro de actividades (`historial.txt`) y exportación (`reportes.txt`). |
-| **Integrante 3** | Integración y binarios | `DatosSistema.java`, `GestorArchivosObjetos.java`, `GestorArchivosBinarios.java` y `Main.java`: Centralización de listas, estadísticas binarias (`estadisticas.bin`) y carga inicial. |
+| **Integrante 1** | Persistencia de usuarios | `UsuarioRepository.java`: Adaptación para guardar/recuperar usuarios serializados en `.dat`. |
+| **Integrante 2** | Persistencia de reportes | `GestorArchivosTexto.java` e integración en `ReporteService.java`: Registro de actividades (`historial.txt`). |
+| **Integrante 3** | Integración y binarios | `GestorArchivosObjetos.java`, `GestorArchivosBinarios.java` y `Main.java`: Estadísticas y carga inicial. |
 
-### Sprint 4 – Base de datos (Supabase / JDBC)
+### Sprint 4 – Base de Datos, Catálogos, Imágenes y Coincidencias
 
 | Integrante | Módulo | Archivos y responsabilidades |
 | --- | --- | --- |
-| **Integrante 1** | Usuarios y conexión | Configuración de Supabase y diseño de tabla `usuarios`. Creación de `ConexionBD.java` y migración completa de `UsuarioRepository.java` a JDBC. |
-| **Integrante 2** | Objetos y reportes | Diseño de tablas `objetos` y `reportes`. Creación de `ReporteRepository.java` (con transacciones SQL) y adaptación de `ReporteService.java` (conexión BD + logs `.txt`). |
-| **Integrante 3** | Devoluciones, coincidencias e integración | Diseño de tablas `devoluciones` y `coincidencias`. Creación de `DevolucionRepository.java`, `CoincidenciaRepository.java` y adaptación de sus respectivos servicios. Coordinación de `Main.java`. |
+| **Integrante 1** | Conexión, Usuarios y Catálogos | Configuración de Supabase. Creación de `ConexionBD.java`, migración de `UsuarioRepository.java`, creación de `AreaRepository.java` y `CatalogoRepository.java`. Desarrollo de `AdminCatalogosPanel.java` y lógica de seguridad RLS. |
+| **Integrante 2** | Objetos, Reportes y Formularios | Creación de `ReporteRepository.java` (transacciones SQL). Refactorización de `ReporteService.java`. Actualización de `DialogoRegistro.java` (JComboBox dinámicos, opción "Otro", `JFileChooser` para imágenes) y `MisReportesPanel.java`. |
+| **Integrante 3** | Coincidencias, Storage e Integración | Creación de `CoincidenciaRepository.java`, `DevolucionRepository.java` y `SupabaseStorageService.java` (API HTTP para fotos). Implementación del algoritmo 0-100 en `CoincidenciaService.java`. Rediseño de `InicioPanel.java` (pestañas y renderizado de imágenes) y `CoincidenciasPanel.java`. |
 
-## 6. Refactorizaciones y correcciones
+## 6. Refactorizaciones y correcciones destacadas
 
-Durante la integración de los diferentes sprints se realizaron modificaciones para adaptar la lógica de negocio y conectar la base de datos.
-
-| Archivo | Responsable | Modificación |
-| --- | --- | --- |
-| `EstadoDevolucion.java` | Integrante 3 | Creación del enumerado para representar los cuatro estados de devolución. |
-| `Devolucion.java` | Integrante 3 | Adaptación para incluir el estado, fechas y el método `setId` (necesario para BD). |
-| `DevolucionService.java` | Integrante 3 | Implementación de máquina de estados y conexión con repositorio de BD + archivos. |
-| `CoincidenciaService.java` | Integrante 3 | Corrección del contador `secuenciaId` y adaptación a base de datos. |
-| `AutenticacionService.java` | Integrante 1 | Incorporación de `actualizarPerfil()` para guardar cambios en la BD. |
-| `InicioPanel.java` | Integrante 2 | Incorporación de `refrescar()` para actualizar estadísticas dinámicamente. |
-| `ConexionBD.java` | Sprint 4 | Corrección de URL JDBC (`jdbc:postgresql://`) y uso de puerto `5432` (Session Pooler) para `PreparedStatement`. |
-| `CoincidenciaRepository.java` | Sprint 4 | Corrección de tipos (Uso de `Arrays.asList()` y `import java.util.Arrays`). |
-| `Main.java` | Integración | Verificación de conexión a Supabase y carga de logs de texto/binarios al iniciar. |
+| Archivo | Modificación |
+| --- | --- |
+| `EstadoDevolucion.java` | Creación del enumerado para los cuatro estados de devolución. |
+| `Devolucion.java` | Adaptación para incluir estado, fechas y el método `setId` (necesario para BD). |
+| `CoincidenciaService.java` | Implementación del algoritmo de puntuación ponderado (0-100) y conexión a BD. |
+| `AutenticacionService.java` | Incorporación de `actualizarPerfil()` para guardar cambios en la BD. |
+| `ConexionBD.java` | Configuración de URL JDBC con `?prepareThreshold=0` para evitar conflictos de transacciones. |
+| `InicioPanel.java` | Uso de `JTabbedPane` para separar "Mi actividad" de los "Reportes globales" y renderizado de imágenes. |
+| `Main.java` | Aplicación de `UIManager` para el Look and Feel nativo y verificación de conexión a BD. |
 
 ### Flujo de devolución
 
@@ -208,44 +196,34 @@ El proceso de devolución utiliza cuatro estados:
 
 El proyecto utiliza una arquitectura en capas estricta:
 
-1. **Modelos:** Entidades del sistema (`Usuario`, `Objeto`, `Reporte`, etc.).
-2. **Repositorios:** Acceso a datos. Utilizan JDBC (Supabase) y los Gestores de Archivos (Sprint 3).
-3. **Servicios:** Reglas de negocio. Invocan a los repositorios.
-4. **Archivos:** Módulo de auditoría (logs) y respaldo local.
+1. **Modelos:** Entidades del sistema (`Usuario`, `Objeto`, `Reporte`, `Area`, `Catalogo`, etc.).
+2. **Repositorios:** Acceso a datos. Utilizan JDBC (Supabase).
+3. **Servicios:** Reglas de negocio (validaciones, algoritmo de coincidencias, integración con Storage).
+4. **Archivos:** Módulo de auditoría (logs) y respaldo local del Sprint 3.
 5. **Interfaz gráfica:** Paneles Swing. No contienen lógica de negocio.
 6. **Main:** Carga la conexión a BD, inicializa servicios y lanza la interfaz.
-
-### Persistencia Híbrida
-
-* **Principal:** Base de datos PostgreSQL en Supabase (`PreparedStatement`).
-* **Secundaria:** Archivos `.txt` y `.bin` que registran la actividad para respaldo local.
 
 ## 8. Identidad visual
 
 La interfaz utiliza una paleta inspirada en los colores de la UNSA (tonos vino y borgoña), centralizada en `Estilos.java`.
 
-## 9. Persistencia mediante archivos (Sprint 3)
+## 9. Persistencia Híbrida (Nube y Archivos)
 
-Se conservan los archivos en la carpeta `data/` generados por los 3 gestores. Estos ya no son la fuente principal de datos, sino registros de actividad y respaldo local.
+- **Principal (Nube):** Base de datos PostgreSQL en Supabase (`PreparedStatement`) y almacenamiento de archivos multimedia en Supabase Storage.
+- **Secundaria (Local):** Archivos `.txt` y `.bin` en la carpeta `data/` que registran la actividad para respaldo y auditoría.
 
-## 10. Base de datos PostgreSQL (Sprint 4)
+## 10. Base de datos y Storage en Supabase
 
-La aplicación utiliza **Supabase**. Los scripts SQL están en la carpeta `sql/` y la conexión se realiza mediante la clase `ConexionBD.java`.
+La aplicación utiliza **Supabase**. Los scripts SQL están en la carpeta `sql/` y la conexión se realiza mediante `ConexionBD.java`.
 
 ### Requisitos de configuración
 
 1. Crear el proyecto en Supabase.
 2. Ejecutar `esquema_inicial.sql` y `datos_prueba.sql` en el SQL Editor de Supabase.
-3. Abrir `ConexionBD.java` y configurar las credenciales reales:
-```java
-private static final String URL = "jdbc:postgresql://[tu-host]:5432/postgres";
-private static final String USER = "postgres.[tu-referencia]";
-private static final String PASSWORD = "[tu-contraseña]";
-
-```
-
-
-4. Asegurarse de tener el archivo `.jar` del driver en la carpeta `lib/`.
+3. Ejecutar el script para las mejoras del Sprint 4 (catálogos, áreas, foto_url).
+4. En **Storage**, crear un bucket público llamado `imagenes-reportes` y configurar las políticas RLS para permitir `INSERT` y `SELECT`.
+5. Abrir `ConexionBD.java` y `SupabaseStorageService.java` y configurar las credenciales reales (URL, User, Password y Anon Key).
+6. Asegurarse de tener el archivo `.jar` del driver en la carpeta `lib/`.
 
 ## 11. Reglas de desarrollo
 
@@ -256,9 +234,9 @@ private static final String PASSWORD = "[tu-contraseña]";
 
 ## 12. Requisitos de ejecución
 
-* Tener instalado **Java JDK 21**.
-* Tener el driver `postgresql-42.x.x.jar` en la carpeta `lib/`.
-* Conexión a internet para acceder a la base de datos Supabase.
+- Tener instalado **Java JDK 21**.
+- Tener el driver `postgresql-42.x.x.jar` en la carpeta `lib/`.
+- Conexión a internet para acceder a la base de datos Supabase y al Storage.
 
 ## 13. Compilación y ejecución
 
@@ -272,14 +250,12 @@ Compilar todas las clases (incluyendo el driver):
 if not exist out mkdir out
 dir /s /B src\main\java\*.java > fuentes.txt
 javac -encoding UTF-8 -cp "lib/*" -d out @fuentes.txt
-
 ```
 
 Ejecutar la aplicación:
 
 ```cmd
 java -cp "out;lib/*" finditunsa.Main
-
 ```
 
 ### Windows (PowerShell)
@@ -289,14 +265,12 @@ Compilar:
 ```powershell
 New-Item -ItemType Directory -Force out | Out-Null
 javac -encoding UTF-8 -cp "lib/*" -d out (Get-ChildItem -Recurse src/main/java -Filter *.java).FullName
-
 ```
 
 Ejecutar:
 
 ```powershell
 java -cp "out;lib/*" finditunsa.Main
-
 ```
 
 ### Linux / macOS
@@ -306,24 +280,16 @@ Compilar:
 ```bash
 mkdir -p out
 javac -encoding UTF-8 -cp "lib/*" -d out $(find src/main/java -name "*.java")
-
 ```
 
 Ejecutar:
 
 ```bash
 java -cp "out:lib/*" finditunsa.Main
-
 ```
 
 ---
 
-**FindIt UNSA**
-
-Sistema de gestión de objetos perdidos y encontrados.
-
+**FindIt UNSA**  
+Sistema de gestión de objetos perdidos y encontrados.  
 Universidad Nacional de San Agustín de Arequipa.
-
-```
-
-```
