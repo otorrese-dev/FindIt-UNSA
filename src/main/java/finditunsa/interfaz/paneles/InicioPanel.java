@@ -12,7 +12,6 @@ import java.util.List;
 
 /**
  * PROYECTO: FindIt UNSA
- * SPRINT: 6 (Mejoras)
  * RESPONSABLE: INTEGRANTE 3
  * MODULO: Panel principal, vistas globales y detalles con imagen.
  */
